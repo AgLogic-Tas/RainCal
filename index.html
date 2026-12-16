@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>RainCal Online</title>
-<meta name="claude:search" content="A rain gauge calibration calculator for tipping-bucket gauges. Pick the gauge type and calibrator volume, type in the tip count from each run, and it works out mm per tip, mL per tip, deviation from nominal and pass or fail, then checks that repeat runs agree. Scan a gauge's QR label to fill its serial number, and the technician name fills in automatically for whoever uses the phone. Each serial number gets its own gauge profile with its type, station, notes and calibration history. Keeps a history of saved calibrations that can be copied as CSV. A web version of a tipping bucket calibration spreadsheet.">
+<meta name="claude:search" content="A rain gauge calibration calculator for tipping-bucket gauges. Pick the gauge type and calibrator volume, type in the tip count from each run, and it works out mm per tip, mL per tip, deviation from nominal and pass or fail, then checks that repeat runs agree. Scan a gauge's QR label to fill its serial number; the technician name fills in automatically for whoever uses the phone. Each serial number gets its own gauge profile with its type, station, notes and calibration history. Keeps a history of saved calibrations that can be copied as CSV. A web version of a tipping bucket calibration spreadsheet.">
 <style>
 /* VOICE: field instrument, plain and exact, Ag Logic brand.
    IDEA: the calibration sheet a technician fills in on site.
@@ -64,10 +64,10 @@ button:disabled{opacity:.45;cursor:default}
   <div>
     <div class="card whocard hidden" id="whoCard">
       <h2>Who is calibrating?</h2>
-      <p class="note" style="margin-top:0">Pick your name once and this phone fills it in on every calibration. On a shared phone, scan your technician badge.</p>
+      <p class="note" style="margin-top:0">Pick your name once and this phone fills it in on every calibration. Tap your name at the top to change it.</p>
       <div class="chips" id="whoList"></div>
       <div class="inbtn" style="margin-top:10px"><input id="whoNew" placeholder="Add your name" aria-label="Your name"><button id="whoAdd">Add</button></div>
-      <div class="row" style="margin-top:10px"><button class="sec" id="whoScan">Scan technician badge</button><button class="ghost" id="whoClose">Not now</button></div>
+      <div class="row" style="margin-top:10px"><button class="ghost" id="whoClose">Not now</button></div>
     </div>
     <div class="card">
       <h2>Gauge and calibrator</h2>
@@ -180,37 +180,29 @@ textarea{width:100%;min-height:120px;font:13px/1.4 ui-monospace,Menlo,monospace;
       <div><label for="pMl">or nominal mL/tip</label><input id="pMl" type="number" inputmode="decimal"></div>
     </div>
     <label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="pAdj" style="width:20px;min-height:20px"> Adjustable bucket (calibrate to nominal)</label>
+    <label for="pScrew">Adjustment screw: % change in mm/tip per quarter turn (clockwise increases; blank if none)</label><input id="pScrew" type="number" inputmode="decimal" step="0.1" placeholder="e.g. 5">
     <p class="note" id="pCalc"></p>
     <div class="row"><button id="pSave">Save gauge</button><button id="pCancel" class="sec hidden">Cancel edit</button></div>
     <p class="note">Your own gauges are saved in this browser. The built-in ones match the calibrator device.</p>
   </div>
 </div>
 <style>
-.badges{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px;margin-top:12px}
-.badge-c{border:1px solid var(--line);border-radius:10px;padding:12px;text-align:center;background:#fff;color:#464344}
-.badge-c img{width:100%;max-width:170px;image-rendering:pixelated;display:block;margin:6px auto}
-.badge-c b{display:block;font-size:16px}.badge-c span{font-size:12px;color:#767475}
 .tline{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--line);padding:6px 0}
-@media print{header,nav,.noprint,#v-calibrate,#v-history,#v-gauges>h1,#v-gauges>.grid{display:none!important}body{background:#fff}.badges{grid-template-columns:repeat(3,1fr)}.badge-c{break-inside:avoid}}
 </style>
 <div class="card" id="techCard">
-  <h2>Technicians and badges</h2>
-  <p class="note noprint" style="margin-top:0">Each phone remembers who uses it. For shared phones, print these badges: scanning one with the Scan button switches the technician, in this app and on the calibrator device.</p>
-  <div id="techTable" class="noprint"></div>
-  <div class="inbtn noprint" style="margin-top:8px"><input id="tNew" placeholder="Full name" aria-label="Technician name"><button id="tAdd">Add</button></div>
-  <div class="row noprint" style="margin-top:10px"><button class="sec" id="mkBadges">Show badges</button><button class="sec" id="prBadges">Print badges</button></div>
-  <p class="note noprint" id="badgeMsg"></p>
-  <div class="badges" id="badges"></div>
+  <h2>Technicians</h2>
+  <p class="note" style="margin-top:0">Each phone remembers who uses it and fills in the name automatically. Tap the name at the top of the page to switch.</p>
+  <div id="techTable"></div>
+  <div class="inbtn" style="margin-top:8px"><input id="tNew" placeholder="Full name" aria-label="Technician name"><button id="tAdd">Add</button></div>
 </div>
 </section>
 <p class="note" style="text-align:center">Ag Logic · Rain gauge calibrator · mm/tip = (volume ÷ tips) ÷ (orifice area × 1000)</p>
 </main>
 
 <script>
-/* RainCal QR scanning and technician helpers. Shared by the device app and RainCal Online.
+/* RainCal QR scanning helpers. Shared by the device app and RainCal Online.
    RCScan.scan(cb)       opens the scanner; cb(text) gets the decoded QR text.
-   RCScan.parse(text)    -> {kind:'tech', name} for a technician badge, else {kind:'serial', serial, raw}.
-   Badge QR format:      RAINCAL-TECH:Full Name
+   RCScan.parse(text)    -> {kind:'serial', serial, raw}.
    Live camera needs HTTPS (GitHub Pages). On the device (plain http) or where the camera is
    blocked, it falls back to taking a photo with the phone's camera app, which works everywhere. */
 window.RCScan = (() => {
@@ -319,8 +311,6 @@ window.RCScan = (() => {
   // Pull a serial number out of whatever the label's QR holds.
   function parse(text) {
     const raw = String(text || '').trim();
-    const tech = raw.match(/^RAINCAL-TECH:\s*(.+)$/i);
-    if (tech) return {kind: 'tech', name: tech[1].trim().slice(0, 60)};
     let serial = '';
     try {                                                   // URL: ?sn= / ?serial= / last path part
       const u = new URL(raw);
@@ -333,8 +323,7 @@ window.RCScan = (() => {
     return {kind: 'serial', serial: serial.replace(/[,"]/g, ' ').trim().slice(0, 40), raw};
   }
 
-  const badgeText = name => 'RAINCAL-TECH:' + name;
-  return {cfg, scan, parse, badgeText, decodeImage};
+  return {cfg, scan, parse, decodeImage};
 })();
 
 /* Gauge profile card, shared by both apps. Every serial has a record:
@@ -401,6 +390,79 @@ window.RCGauge = (() => {
   return {card, list, esc};
 })();
 
+/* Adjustment screw advice (gauge profile field screw_pct_per_quarter, e.g. Pronamic Round = 5).
+   A quarter turn changes mm/tip by that %, clockwise increases mm/tip, counter-clockwise decreases.
+   quarters = (nominal / measured - 1) x 100 / pct_per_quarter */
+window.RCScrew = (() => {
+  const FR = ['', '⅛', '¼', '⅜', '½', '⅝', '¾', '⅞'];
+  function advice(measured, nominal, pctPerQuarter) {
+    if (!(measured > 0) || !(nominal > 0) || !(pctPerQuarter > 0)) return null;
+    const changePct = (nominal / measured - 1) * 100;
+    const quarters = changePct / pctPerQuarter;
+    const deg = Math.abs(quarters) * 90;
+    const dir = quarters >= 0 ? 'clockwise' : 'counter-clockwise';
+    const eighths = Math.round(deg / 45);
+    const whole = Math.floor(eighths / 8), part = eighths % 8;
+    const words = eighths === 0 ? 'a very small amount'
+      : 'about ' + (whole === 0 ? FR[part] + ' turn' : whole + (part ? ' ' + FR[part] + ' turns' : (whole === 1 ? ' full turn' : ' full turns')));
+    return {changePct, quarters, deg, dir, words, eighths};
+  }
+  // Slotted screw head seen from above: dashed slot = where it starts, solid slot = where to stop.
+  function svg(a) {
+    const C = 100, R = 82, sgn = a.dir === 'clockwise' ? 1 : -1;
+    const rem = a.deg % 360, full = Math.floor(a.deg / 360);
+    const sweep = (rem < 1 && full ? 359.5 : rem) * sgn;
+    const pt = (th, r) => [C + r * Math.sin(th * Math.PI / 180), C - r * Math.cos(th * Math.PI / 180)];
+    const [x0, y0] = pt(0, R), [x1, y1] = pt(sweep, R);
+    const large = Math.abs(sweep) > 180 ? 1 : 0, sw = sgn > 0 ? 1 : 0;
+    const th = sweep * Math.PI / 180, t = [Math.cos(th) * sgn, Math.sin(th) * sgn], n = [Math.sin(th), -Math.cos(th)];
+    const tip = [x1 + t[0] * 9, y1 + t[1] * 9], b1 = [x1 - t[0] * 3 + n[0] * 7, y1 - t[1] * 3 + n[1] * 7], b2 = [x1 - t[0] * 3 - n[0] * 7, y1 - t[1] * 3 - n[1] * 7];
+    const slot = (ang, cls) => `<g transform="rotate(${ang} ${C} ${C})"><rect x="${C - 6}" y="${C - 52}" width="12" height="104" rx="3" class="${cls}"/></g>`;
+    const show = Math.abs(sweep) >= 2;
+    // degree ring: minor tick every 15°, major every 45° with labels counted in the turning direction
+    let ring = '';
+    for (let d = 0; d < 360; d += 15) {
+      const major = d % 45 === 0, quarter = d % 90 === 0, [ax, ay] = pt(d, 88), [bx, by] = pt(d, quarter ? 104 : major ? 100 : 95);
+      const inSweep = sgn > 0 ? d <= Math.abs(sweep) + 0.5 : (360 - d) % 360 <= Math.abs(sweep) + 0.5;
+      ring += `<line x1="${ax}" y1="${ay}" x2="${bx}" y2="${by}" stroke="${inSweep && show ? 'var(--accent,#dd2824)' : '#767475'}" stroke-width="${quarter ? 3.5 : major ? 2.5 : 1.5}"/>`;
+      if (major) {
+        const [lx, ly] = pt(d, quarter ? 119 : 116), val = sgn > 0 ? d : (360 - d) % 360;
+        ring += `<text x="${lx}" y="${ly + 5}" text-anchor="middle" font-size="${quarter ? 17 : 14}" font-weight="${inSweep && show ? 700 : 500}" fill="${inSweep && show ? 'var(--accent,#dd2824)' : 'var(--muted,#767475)'}">${val}°</text>`;
+      }
+    }
+    const wedge = show ? `<path d="M${C} ${C} L${x0} ${y0} A${R} ${R} 0 ${large} ${sw} ${x1} ${y1} Z" fill="var(--accent,#dd2824)" opacity=".16"/>` : '';
+    const [ex, ey] = pt(sweep, 66);
+    return `<svg class="screw" viewBox="-36 -34 272 ${full ? 298 : 270}" role="img" aria-label="Turn the screw ${a.dir} ${Math.round(a.deg)} degrees">
+      <defs><radialGradient id="sh" cx="40%" cy="35%" r="70%"><stop offset="0" stop-color="#f4f4f4"/><stop offset=".6" stop-color="#c9c7c7"/><stop offset="1" stop-color="#8f8c8d"/></radialGradient></defs>
+      <circle cx="${C}" cy="${C}" r="${R}" fill="none" stroke="var(--line,#dcdada)" stroke-width="1"/>
+      ${wedge}${ring}
+      <circle cx="${C}" cy="${C}" r="62" fill="url(#sh)" stroke="#767475" stroke-width="2"/>
+      ${slot(0, 'from')}${show ? slot(sweep, 'to') : ''}
+      ${show ? `<path d="M${x0} ${y0} A${R} ${R} 0 ${large} ${sw} ${x1} ${y1}" fill="none" stroke="var(--accent,#dd2824)" stroke-width="6" stroke-linecap="round"/>
+      <polygon points="${tip.join(',')} ${b1.join(',')} ${b2.join(',')}" fill="var(--accent,#dd2824)"/>
+      <line x1="${C}" y1="${C}" x2="${ex}" y2="${ey}" stroke="var(--accent,#dd2824)" stroke-width="2" stroke-dasharray="3 3"/>` : ''}
+      <line x1="${C}" y1="${C - 62}" x2="${C}" y2="${C - R - 4}" stroke="var(--ink,#464344)" stroke-width="3"/>
+      ${full ? `<text x="${C}" y="258" text-anchor="middle" font-size="20" font-weight="700" fill="var(--accent,#dd2824)">+ ${full} full turn${full > 1 ? 's' : ''} first</text>` : ''}
+    </svg>`;
+  }
+  const css = `.screwbox{display:flex;gap:14px;align-items:center;text-align:left;background:var(--warnbg,#fff1d6);border-radius:10px;padding:10px 12px;margin-top:10px}
+.screwbox.ok{background:var(--goodbg,#d9f2e1)}.screwbox svg{flex:none;width:200px;height:auto}
+.screwbox .from{fill:none;stroke:#464344;stroke-width:2;stroke-dasharray:4 3;opacity:.7}.screwbox .to{fill:#464344}
+.screwbox b{font-size:19px;display:block;line-height:1.25}.screwbox p{margin:4px 0 0;font-size:14px}
+@media(max-width:400px){.screwbox{flex-direction:column;align-items:flex-start}}`;
+  let styled = false;
+  function box(measured, nominal, pctPerQuarter, pass, label) {
+    const a = advice(measured, nominal, pctPerQuarter); if (!a) return '';
+    if (!styled) { const s = document.createElement('style'); s.textContent = css; document.head.appendChild(s); styled = true; }
+    const f = (v, d) => (+v).toFixed(d);
+    const head = a.eighths === 0 ? 'On nominal: no adjustment needed' : `Turn the screw ${a.dir} ${a.words}`;
+    return `<div class="screwbox ${pass ? 'ok' : ''}">${svg(a)}<div><b>${head}</b>
+      <p>${label || 'This run'}: ${f(measured, 4)} mm/tip. Target ${f(nominal, 3)} mm/tip needs ${a.changePct > 0 ? '+' : ''}${f(a.changePct, 1)}%, which is ${f(Math.abs(a.quarters), 2)} quarter turns (${Math.round(a.deg)}°) ${a.dir}.</p>
+      <p>${a.dir === 'clockwise' ? 'Clockwise increases' : 'Counter-clockwise decreases'} mm/tip. ${pass ? 'Already within tolerance, so this is optional.' : 'Adjust, then run again to confirm.'} Dashed slot = now, solid slot = stop here.</p></div></div>`;
+  }
+  return {advice, svg, box};
+})();
+
 RCScan.cfg.jsqrSrc = "https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js";
 </script>
 <script>
@@ -416,7 +478,7 @@ const store = {
 const TOL_DEV = 3.0, TOL_REP = 2.0;   // same defaults as the device
 
 const BUILTIN = [
-  {id:'pronamic_round',name:'Pronamic Round',shape:'round',d_mm:160,nominal_ml:4.0,adjustable:true},
+  {id:'pronamic_round',name:'Pronamic Round',shape:'round',d_mm:160,nominal_mm:0.2,adjustable:true,screw_pct_per_quarter:5,note:'Adjustment screw: a quarter turn changes mm/tip by 5%. Clockwise increases, counter-clockwise decreases.'},
   {id:'pronamic_rect',name:'Pronamic Rectangle',shape:'rect',w_mm:100,l_mm:50,nominal_ml:5.0,adjustable:true},
   {id:'davis',name:'Davis',shape:'round',d_mm:165,nominal_ml:4.3,adjustable:false,note:'Use the mm/tip value on the label under the gauge as the nominal if it differs.'},
   {id:'hyquest',name:'Hyquest',shape:'round',d_mm:200,nominal_mm:0.2,adjustable:false,note:'Set to 200 mm at 0.2 mm/tip: the 653 sheet expects 103 tips and the 314 sheet 49 tips, which both fit this. Check the gauge label.'},
@@ -514,9 +576,10 @@ function renderLive() {
   const adv = [];
   if (r.resPct > 2) adv.push(`Only ${r.tips} tips, so one partial tip is ±${fmt(r.resPct, 1)}%. Use a larger calibrator volume.`);
   if (r.expTips && Math.abs(r.tips - r.expTips) / r.expTips > 0.25) adv.push('The count is far from what this gauge should give. Check the gauge type, the volume and the count.');
-  if (r.pass === false && p.adjustable) adv.push(`The bucket tips at ${fmt(r.mlTip, 2)} mL; the target is ${fmt(r.nomMl, 2)} mL. Adjust the bucket stops so it holds ${fmt(Math.abs(r.dev), 1)}% ${r.dev > 0 ? 'less' : 'more'} water, then run again.`);
+  if (r.pass === false && p.adjustable && !(p.screw_pct_per_quarter > 0)) adv.push(`The bucket tips at ${fmt(r.mlTip, 2)} mL; the target is ${fmt(r.nomMl, 2)} mL. Adjust the bucket stops so it holds ${fmt(Math.abs(r.dev), 1)}% ${r.dev > 0 ? 'less' : 'more'} water, then run again.`);
   if (r.rate > 150) adv.push(`At ${fmt(r.rate, 0)} mm/h the bucket may lose water mid-tip and under-read. A slower calibrator gives a fairer result.`);
-  $('advice').innerHTML = adv.map(a => `<div class="warnbox">${esc(a)}</div>`).join('');
+  $('advice').innerHTML = adv.map(a => `<div class="warnbox">${esc(a)}</div>`).join('') +
+    (p.screw_pct_per_quarter > 0 && r.nomMm > 0 ? RCScrew.box(r.mmTip, r.nomMm, p.screw_pct_per_quarter, r.pass, `Run ${runs.length + 1}`) : '');
 }
 
 function renderRuns() {
@@ -532,7 +595,8 @@ function renderRuns() {
     const [a, b] = runs.slice(-2).map(r => r.mmTip), mean = (a + b) / 2, spread = Math.abs(a - b) / mean * 100, ok = spread <= TOL_REP;
     $('summary').innerHTML = `<div class="sum ${ok ? '' : 'bad'}"><div class="note">Last two runs agree within ${fmt(spread, 2)}% (limit ${TOL_REP}%)</div>
       <div class="big">${fmt(mean, 4)}<small>mm/tip</small></div>
-      <div class="note">${ok ? 'Enter this value as the calibration in the logger (Outpost) configuration.' : 'Runs disagree. Check the funnel, the level and the calibrator, then run again.'}</div></div>`;
+      <div class="note">${ok ? 'Enter this value as the calibration in the logger (Outpost) configuration.' : 'Runs disagree. Check the funnel, the level and the calibrator, then run again.'}</div>
+      ${ok && (pp => pp && pp.screw_pct_per_quarter > 0 && pp._nomMm > 0 ? RCScrew.box(mean, pp._nomMm, pp.screw_pct_per_quarter, Math.abs(mean / pp._nomMm - 1) * 100 <= TOL_DEV, 'Average of the last two runs') : '')(profile())}</div>`;
   } else $('summary').innerHTML = `<p class="note">Do one more run. The value for the logger appears once two runs agree within ${TOL_REP}%.</p>`;
 }
 
@@ -614,7 +678,7 @@ $('profTable').addEventListener('click', e => {
     const c = custom.find(x => x.id === ed); if (!c) return;
     editId = ed; $('pFormHead').textContent = 'Edit gauge'; show('pCancel', true);
     $('pName').value = c.name; $('pShape').value = c.shape; $('pD').value = c.d_mm ?? ''; $('pW').value = c.w_mm ?? ''; $('pL').value = c.l_mm ?? '';
-    $('pMm').value = c.nominal_mm ?? ''; $('pMl').value = c.nominal_ml ?? ''; $('pAdj').checked = !!c.adjustable; shapeChange();
+    $('pMm').value = c.nominal_mm ?? ''; $('pMl').value = c.nominal_ml ?? ''; $('pAdj').checked = !!c.adjustable; $('pScrew').value = c.screw_pct_per_quarter ?? ''; shapeChange();
   }
 });
 function shapeChange() { const r = $('pShape').value === 'rect'; show('pRound', !r); show('pRectW', r); show('pRectL', r); calcPreview(); }
@@ -623,6 +687,7 @@ function formProfile() {
   if (p.shape === 'rect') { p.w_mm = parseFloat($('pW').value); p.l_mm = parseFloat($('pL').value); } else p.d_mm = parseFloat($('pD').value);
   const mm = parseFloat($('pMm').value), ml = parseFloat($('pMl').value);
   if (ml > 0) p.nominal_ml = ml; else if (mm > 0) p.nominal_mm = mm;
+  if (parseFloat($('pScrew').value) > 0) p.screw_pct_per_quarter = parseFloat($('pScrew').value);
   return p;
 }
 function calcPreview() {
@@ -633,7 +698,7 @@ function calcPreview() {
 }
 function resetForm() {
   editId = null; $('pFormHead').textContent = 'Add a gauge'; show('pCancel', false);
-  ['pName', 'pD', 'pW', 'pL', 'pMm', 'pMl'].forEach(k => $(k).value = ''); $('pAdj').checked = false; calcPreview();
+  ['pName', 'pD', 'pW', 'pL', 'pMm', 'pMl', 'pScrew'].forEach(k => $(k).value = ''); $('pAdj').checked = false; calcPreview();
 }
 $('pShape').onchange = shapeChange;
 ['pD', 'pW', 'pL', 'pMm', 'pMl'].forEach(k => $(k).addEventListener('input', calcPreview));
@@ -667,31 +732,13 @@ $('whoAdd').onclick = () => { setMe($('whoNew').value); $('whoNew').value = ''; 
 $('whoNew').addEventListener('keydown', e => { if (e.key === 'Enter') $('whoAdd').click(); });
 $('whoClose').onclick = () => show('whoCard', false);
 $('whoBtn').onclick = () => { location.hash = 'calibrate'; show('whoCard', true); $('whoCard').scrollIntoView({block: 'nearest'}); };
-$('whoScan').onclick = () => RCScan.scan(t => { const r = RCScan.parse(t); if (r.kind === 'tech') setMe(r.name); else $('whoList').insertAdjacentHTML('afterend', '<p class="note">That is not a technician badge.</p>'); }, 'Scan technician badge');
 $('tech').addEventListener('change', () => { if ($('tech').value.trim()) setMe($('tech').value); });
 $('techTable').addEventListener('click', e => {
   const i = e.target.dataset?.del; if (i === undefined) return;
   const [gone] = techs.splice(+i, 1); store.set('techs', techs); if (gone === me()) store.set('me', '');
-  renderWho(); $('badges').innerHTML = '';
+  renderWho();
 });
 $('tAdd').onclick = () => { const n = $('tNew').value.trim().slice(0, 60); if (n && !techs.includes(n)) { techs.push(n); store.set('techs', techs); } $('tNew').value = ''; renderWho(); };
-let qrgenP = null;
-const loadQrGen = () => qrgenP || (qrgenP = new Promise((ok, bad) => {
-  const sc = document.createElement('script'); sc.src = 'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js';
-  sc.onload = () => ok(window.qrcode); sc.onerror = () => { qrgenP = null; bad(new Error('offline')); }; document.head.appendChild(sc);
-}));
-async function makeBadges() {
-  if (!techs.length) { $('badgeMsg').textContent = 'Add a technician first.'; return false; }
-  try {
-    const qrcode = await loadQrGen();
-    $('badges').innerHTML = techs.map(t => { const q = qrcode(0, 'M'); q.addData(RCScan.badgeText(t)); q.make();
-      return `<div class="badge-c"><span>Ag Logic RainCal technician</span><img alt="QR badge for ${esc(t)}" src="${q.createDataURL(6, 12)}"><b>${esc(t)}</b></div>`; }).join('');
-    $('badgeMsg').textContent = 'Print this page, or press and hold a badge to save the picture.';
-    return true;
-  } catch (e) { $('badgeMsg').textContent = 'The badge maker needs an internet connection.'; return false; }
-}
-$('mkBadges').onclick = makeBadges;
-$('prBadges').onclick = async () => { if (!(await makeBadges())) return; try { window.print(); } catch (e) {} };
 
 // ------------------------------------------------ gauge profiles
 // Every serial has a profile: a record in "gauges" (type, station, notes) plus its saved
@@ -740,7 +787,6 @@ function openGauge(sn) {
 }
 function applyScan(text) {
   const r = RCScan.parse(text);
-  if (r.kind === 'tech') { setMe(r.name); return; }
   if (!r.serial) return;
   $('serial').value = r.serial; store.set('serial', r.serial);
   $('serialInfo').className = r.raw !== r.serial ? 'note' : 'hidden';
